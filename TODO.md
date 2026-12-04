@@ -8,7 +8,7 @@ The whole game lives in one file, `index.html`. It uses Three.js 0.165 from jsDe
   - Crushing is energy-based: `crushDepth(E,F0)`.
   - The frame bends, panels swing on hinges, and cars can catch fire, leak fuel and explode.
   - Mechanical parts take damage: `car.cm = {eng,gbx,rad,str}`, plus temperature, oil, fuel, suspension, brakes and half-shafts. The K key shows the status panel.
-- **Test hooks.** `window.__wc` exposes `player`, `cars`, `sim(sec)`, `openMenu`, `openHelp`, `cam(yaw,pitch,dist)`, `ignite`, `explode`, and for races `RACE`, `RW`, `TRACKS`, `startRace(cfg)`, `exitRace()`, `RaceAI`, `useItemR`, `NET`, `genTrack`, `show(screen)`.
+- **Test hooks.** `window.__wc` exposes `player`, `cars`, `sim(sec)`, `openMenu`, `openHelp`, `cam(yaw,pitch,dist)`, `ignite`, `explode`, and for races `RACE`, `RW`, `TRACKS`, `startRace(cfg)`, `exitRace()`, `RaceAI`, `useItemR`, `NET`, `genTrack`, `show(screen)`, and for soccer `SOC`, `SocAI`, `ballStep`.
   - `sim(sec)` also runs the bots and the race logic, so a whole race can be simulated headless (~45 ms per simulated second with 8 cars).
   - Online can be tested without WebRTC by swapping PeerJS for a BroadcastChannel fake between two tabs; `?peer=host:port` points PeerJS at a local PeerServer.
   - `sim(sec)` runs the physics synchronously. Use it to test crashes, because a preview tab in the background throttles requestAnimationFrame.
@@ -31,10 +31,13 @@ The whole game lives in one file, `index.html`. It uses Three.js 0.165 from jsDe
 - **Regla de transmisión** que elige el anfitrión: solo automáticos, solo manuales o ambos.
 - **Online P2P** con PeerJS 1.5.4 (estrella, el anfitrión reenvía), ID del anfitrión `wcars-CODIGO`, estado a 20 Hz con predicción, eventos de objetos/impactos.
 - **Bots**: control de tracción, contravolante, frenan antes de los saltos, esquivan y usan objetos; se reinician si no avanzan.
+- **Fútbol de coches** (`RACE.soc`, objeto `SOC`, sección `SOCCER` en index.html): Estadio Chatarra cerrado de 84×120 m con techo, porterías con red, gradas y focos. Equipos AZUL/NARANJA 1v1–4v4 (bots rellenan; el color del equipo pinta el coche), 3/5/7/10 min, gol de oro si hay empate. Balón (`ballStep`) a 120 Hz con rebote, giro y choque contra coches (OBB). Chocar balón, paredes o suelo no hace daño (`car.noEnv`); los choques entre coches sí (energía ×0.45). Nitro 0–100 % (6 pods grandes de 100 %, 18 pequeños de 12 %). Controles: Espacio salta / doble salto / voltereta con dirección, Shift nitro, W/S y A/D giran en el aire, X+A/D rueda, V cámara de balón. Con poderes: cajas en el campo, mismos 17 objetos adaptados (misiles empujan el balón, cohete carga el balón). Online: el anfitrión manda balón, marcador, reloj y saques; los invitados predicen el balón y envían sus toques. Bots `SocAI`: atacante/apoyo/portero por cercanía, saltan y dan volteretas al balón.
+  - Pendiente: conducir por las paredes; probar online con WebRTC real (en el contenedor solo se probó con el fake de BroadcastChannel).
 - En carrera las fugas de refrigerante/aceite y el desgaste por calor van a 30 % de la velocidad del modo libre (las carreras son cortas).
 
 ## Ideas pendientes
 - Repetición / cámara de foto al terminar.
 - Más pistas o editor de pistas.
 - Chat rápido en la sala.
+- Fútbol: repetición del gol, más estadios.
 - Afinar la IA en el pelotón (todavía chocan y reaparecen a veces).
