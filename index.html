@@ -210,7 +210,8 @@
     <tr><td>Espacio · otra vez en el aire</td><td>Saltar · doble salto (con dirección: voltereta / esquive)</td></tr>
     <tr><td>Shift</td><td>Nitro (se recarga pasando por los pods naranjas)</td></tr>
     <tr><td>En el aire: W S · A D · X+A D</td><td>Girar adelante/atrás · girar a los lados · rodar</td></tr>
-    <tr><td>X · V</td><td>Derrape · cámara de balón</td></tr>
+    <tr><td>X · P</td><td>Derrape · fijar / soltar la cámara en el balón</td></tr>
+    <tr><td>Sin R en fútbol</td><td>Si te destruyen el motor, explotas y reapareces a los 3 s sin nitro</td></tr>
     <tr><td>F1</td><td>Mostrar estos controles</td></tr>
   </table>
   <div class="row"><label><input type="checkbox" id="nomore"> No volver a mostrar</label><button id="helpok">OK</button></div>
@@ -612,14 +613,16 @@ const DRIVE_NAME={F:'Tracción delantera',R:'Tracción trasera',4:'Tracción 4x4
 function derive(s){s.k=s.mass*G/4/0.10*(s.kMul||1);s.cB=0.38*2*Math.sqrt(s.k*s.mass/4);s.cR=s.cB*1.35;s.brake=s.mass*G*0.33;s.drag=0.5*RHO_AIR*s.CdA;s.steerRatio=13;return s;}
 for(const s of Object.values(MODELS))derive(s);
 // ---- tuning (garage): tyres, drivetrain, engine, suspension; also used in races so cars can be adapted to each map ----
-const TIRES={street:{n:'CALLE',d:'Equilibradas para todo',asph:1.0,loose:0.80,off:1},
-  slick:{n:'SLICK DE CARRERAS',d:'Máximo agarre en asfalto, malas en tierra',asph:1.14,loose:0.55,off:1.2},
-  drift:{n:'DERRAPE (lisas duras)',d:'Poco agarre: la cola se suelta fácil',asph:0.72,loose:0.6,off:1.1},
-  off:{n:'TODO TERRENO',d:'Tacos: reinan en tierra, nieve y pasto',asph:0.88,loose:1.02,off:0.35}};
+const TIRES={street:{n:'CALLE',d:'Equilibradas para todo',asph:1.15,loose:0.95,off:1},
+  slick:{n:'SLICK DE CARRERAS',d:'Máximo agarre en asfalto, malas en tierra',asph:1.34,loose:0.66,off:1.2},
+  drift:{n:'DERRAPE (lisas duras)',d:'Menos agarre que las de calle: la cola se suelta controlable',asph:0.95,loose:0.78,off:1.1},
+  off:{n:'TODO TERRENO',d:'Tacos: agarre brutal en todo, reinan en tierra, nieve y pasto',asph:1.3,loose:1.5,off:0.35}};
 const ENGINES={stock:{n:'DE SERIE',tq:1,m:0},stage1:{n:'ETAPA 1 · +20% par',tq:1.2,m:25},stage2:{n:'ETAPA 2 · +40% par',tq:1.4,m:55}};
 const SUSPS={street:{n:'CALLE',rest:1,k:1},sport:{n:'DEPORTIVA · baja y dura',rest:0.72,k:1.5},rally:{n:'TODO TERRENO · alta y blanda',rest:1.4,k:0.8}};
 const DRIVES={def:'DE FÁBRICA',F:'DELANTERA',R:'TRASERA',4:'4x4 (AWD)'};const DRIVE_OPTS=[['def','DE FÁBRICA'],['F','DELANTERA'],['R','TRASERA'],['4','4x4 (AWD)']];
-const BASE_MU=1.32;let ROLL_RELIEF=0.2; // 0 = tyre forces act at the contact patch (real roll moment), 1 = at CG height (never rolls) // tyre friction on clean asphalt (street tyre)
+const ACCEL=1.4,GRIP_ASSIST=8; // grip assist: how fast unwanted sideways sliding is taken out (1/s)
+ // every engine pulls harder than its spec sheet (arcade punch)
+const BASE_MU=1.32;let ROLL_RELIEF=0.62; // 0 = tyre forces act at the contact patch (real roll moment), 1 = at CG height (never rolls) // tyre friction on clean asphalt (street tyre)
 function tunedSpec(key,t){const b=MODELS[key];if(!t)return b;const e=ENGINES[t.engine]||ENGINES.stock,su=SUSPS[t.susp]||SUSPS.street;
   const s=Object.assign({},b);s.torque=b.torque*e.tq;s.mass=b.mass+e.m+(t.drive==='4'&&b.drive!=='4'?60:0);s.rest=b.rest*su.rest;s.kMul=su.k;s.cgH=b.cgH+b.rest*(su.rest-1)*0.6;
   if(t.drive&&t.drive!=='def')s.drive=t.drive;s.tire=TIRES[t.tires]||TIRES.street;return derive(s);}
@@ -759,6 +762,8 @@ const Snd={ctx:null,
   grind(){if(!this.ctx)return;this.burst(0.32,1700,0.4,'bandpass',10);this.burst(0.22,3300,0.32,'bandpass',12);},
   clank(){if(this.ctx)this.burst(0.4,900,0.3,'bandpass',6);},
   click(){if(this.ctx)this.burst(0.15,2500,0.06,'bandpass',8);},
+  beep(freq,dur,gain=0.18){const ctx=this.ctx;if(!ctx)return;const o=ctx.createOscillator(),g=ctx.createGain();o.type='square';o.frequency.value=freq;const t=ctx.currentTime;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(gain,t+0.01);g.gain.setValueAtTime(gain,t+dur-0.03);g.gain.linearRampToValueAtTime(0,t+dur);o.connect(g);g.connect(this.master||ctx.destination);o.start(t);o.stop(t+dur+0.02);},
   pop(){if(!this.ctx)return;this.burst(0.7,1800,0.12,'highpass',1);this.burst(0.5,300,0.25,'lowpass',1);},
   fire(l){if(!this.ctx)return;this.fG.gain.setTargetAtTime(l*0.18,this.ctx.currentTime,0.2);if(l>0.05&&Math.random()<l*0.25)this.burst(0.05+l*0.12,1500+Math.random()*3500,0.03+Math.random()*0.05,'bandpass',4);},
   boom(a){if(!this.ctx)return;const t=this.ctx.currentTime;this.burst(1.2*a,180,3.0,'lowpass',0.7);this.burst(0.7*a,900,1.2,'lowpass',0.5);this.burst(0.4*a,3000,0.5,'bandpass',1);
@@ -1162,11 +1167,11 @@ class Car{
     if(this.remote){this.remoteStep(dt);return;}
     if(this.sleep)return;const fx=this.fx;for(const k in fx)if(fx[k]>0)fx[k]=Math.max(0,fx[k]-dt);
     if(fx.rocket>0&&RACE.on){rocketStep(this,dt);return;}
-    this.muMul=fx.slick>0?0.28:1;this.tqMul=(fx.boost>0?1.5:1)*(fx.armor>0?1.35:1)*(fx.emp>0?0.3:1);
+    this.muMul=(fx.slick>0?0.28:1)*(this.soc?1.3:1);this.tqMul=(fx.boost>0?1.5:1)*(fx.armor>0?1.35:1)*(fx.emp>0?0.3:1);
     const s=this.spec,q=this.quat;this.qi.copy(q).invert();
     const up=this._up.set(0,1,0).applyQuaternion(q),fw=this._fw.set(0,0,1).applyQuaternion(q),lf=this._lf.set(1,0,0).applyQuaternion(q);
     const F=this._F.set(0,-G*this.mass,0),T=this._T.set(0,0,0);const inp=this.input;const spd=this.vel.length();const vF=this.vel.dot(fw);
-    const str=this.cm.str,maxSt=0.62/(1+spd/20)*(0.4+0.6*str),stR=dt*2.8*(0.5+0.5*str);this.steer+=clamp(inp.steer*maxSt-this.steer,-stR,stR);
+    const str=this.cm.str,maxSt=0.68/(1+spd/28)*(0.4+0.6*str),stR=dt*3.8*(0.5+0.5*str);this.steer+=clamp(inp.steer*maxSt-this.steer,-stR,stR);
     // ---- drivetrain ----
     let thr=inp.throttle,brk=inp.brake;
     if(this.trans==='auto'){
@@ -1178,10 +1183,11 @@ class Car{
     this.mech(dt,thr);
     const gr=this.gear>0?(this.lost.has(this.gear)?0:s.gears[this.gear-1]):(this.gear<0?-3.4:0);
     if(this.shiftT>0)this.shiftT-=dt;
-    const clutchIn=inp.clutch>0||this.shiftT>0||gr===0;
+    const hold=RACE.on&&RACE.phase==='count'; // on the grid: clutch down and all four wheels locked until the lights go green
+    const clutchIn=inp.clutch>0||this.shiftT>0||gr===0||hold;
     const wheelRpm=Math.abs(vF/s.wheelR*gr*s.final)*60/(Math.PI*2);
     const slipClutch=1-clamp(Math.abs(vF)/7,0,1); // automatic clutch slip at launch
-    const tgt=!this.engineOn?0:clutchIn?850+thr*(s.redline-850):Math.max(850,wheelRpm,850+thr*3200*slipClutch);
+    const tgt=!this.engineOn?0:clutchIn?850+thr*(s.redline-850):Math.max(850,wheelRpm,850+thr*Math.min(3200,s.redline*0.8-850)*slipClutch);
     this.rpm=lerp(this.rpm,Math.min(tgt,clutchIn?s.redline+150:clamp(wheelRpm,s.redline+150,s.redline*1.6)),clutchIn?0.05:0.25);
     if(this.engineOn&&!clutchIn&&wheelRpm>s.redline*1.15)this.overRev(dt,wheelRpm/s.redline-1.15); // the wheels spin the engine past its limit (money shift)
     if(this.trans==='auto'&&this.shiftT<=0&&this.gear>0){
@@ -1191,7 +1197,7 @@ class Car{
       if(this.trans==='manual'){this.gear=0;if(this.isPlayer)toast('SE SALIÓ LA MARCHA');}else this.shiftT=0.6;if(this.isPlayer)Snd.grind();}
     const curve=clamp(1-Math.pow((this.rpm-s.peak)/(s.peak*1.15),2),0.35,1);
     let torque=0;
-    if(this.engineOn&&!clutchIn){torque=thr>0?s.torque*curve*thr*this.power*this.tqMul:-0.12*s.torque*(this.rpm/s.redline);if(this.rpm>s.redline&&thr>0)torque=0;} // engine braking off-throttle
+    if(this.engineOn&&!clutchIn){torque=thr>0?s.torque*curve*thr*this.power*this.tqMul*ACCEL:-0.12*s.torque*(this.rpm/s.redline);if(this.rpm>s.redline&&thr>0)torque=0;} // engine braking off-throttle
     const drive=torque*gr*s.final*0.88*(0.55+0.45*this.cm.gbx)/s.wheelR;
     // open differential: a snapped half-shaft lets that side spin free, so the whole axle loses drive
     let axOkF=true,axOkR=true;for(const w of this.wheels)if(!w.axle){if(w.front)axOkF=false;else axOkR=false;}
@@ -1214,22 +1220,27 @@ class Car{
       const N=Math.min(Fs,this.mass*G*1.6);const mu=BASE_MU*tireGrip(s.tire,C.x,C.z)*(w.tireGone?0.32:w.flat?0.6:1)*this.muMul;const m4=this.mass/4;const stopF=Math.abs(vf)*m4/dt; // force that would stop the wheel this step
       let Fx=0;if(w.driven&&nDriven&&(w.front?axOkF:axOkR))Fx+=drive/nDriven;
       if(brk>0&&w.brk>0)Fx-=Math.sign(vf)*Math.min(s.brake*brk*w.brk,stopF);
-      const hb=inp.handbrake&&!w.front;if(hb)Fx-=Math.sign(vf)*Math.min(mu*N,stopF);
+      const hb=(inp.handbrake&&!w.front)||hold;if(hb)Fx-=Math.sign(vf)*Math.min(mu*N,stopF);
       Fx-=Math.sign(vf)*Math.min(CRR*(w.tireGone?14:w.flat?7:1)*N,stopF); // rolling resistance never reverses motion (a flat tyre drags ~7x)
       const slip=Math.atan2(vs,Math.abs(vf)+3);let Fy=-mu*N*pac(slip);const cap=Math.abs(vs)*m4/dt;if(Math.abs(Fy)>cap)Fy=Math.sign(Fy)*cap;if(hb)Fy*=0.4;
       const mag=Math.hypot(Fx,Fy),lim=mu*N;let sl=0;if(mag>lim){Fx*=lim/mag;Fy*=lim/mag;sl=(mag-lim)/lim;} // friction circle
-      const sk=surfaceKind(C.x,C.z);if(sk===1&&Math.abs(vs)>4)Fy-=Math.sign(vs)*N*0.55*Math.min(1,(Math.abs(vs)-4)/6);
-      else if(sk!==3&&spd>20&&!this.soc){const th=Math.max(7,Math.abs(vf)*0.8);if(Math.abs(vs)>th)Fy-=Math.sign(vs)*N*0.5*Math.min(1,(Math.abs(vs)-th)/8);} // fast sideways slide on tarmac: the loaded tyre's sidewall folds and the rim bites, the car can barrel-roll (only well past a drift angle, ~40°) // a tyre sliding sideways into soft ground digs in: the car can trip and roll
+      const sk=surfaceKind(C.x,C.z);if(sk===1&&Math.abs(vs)>8&&!this.soc)Fy-=Math.sign(vs)*N*0.3*Math.min(1,(Math.abs(vs)-8)/8);
+      else if(sk!==3&&spd>30&&!this.soc){const th=Math.max(10,Math.abs(vf)*0.9);if(Math.abs(vs)>th)Fy-=Math.sign(vs)*N*0.3*Math.min(1,(Math.abs(vs)-th)/8);} // fast sideways slide on tarmac: the loaded tyre's sidewall folds and the rim bites, the car can barrel-roll (only well past a drift angle, ~40°) // a tyre sliding sideways into soft ground digs in: the car can trip and roll
       w.skid=(Math.abs(vs)>2.6||sl>0.3||(hb&&Math.abs(vf)>3))&&spd>1.5;
       w.sl=sl;if(w.driven&&sl>0.3&&thr>0.5)w.spinV=Math.min(w.spinV+dt*60,80);else w.spinV*=0.9;
       if(w.skid)skidSum+=Math.min(1,(Math.abs(vs)+sl*8)/10);
-      _f.copy(wf).multiplyScalar(Fx).addScaledVector(ws,Fy);F.add(_f);_r2.copy(r).addScaledVector(up,-r.dot(up)*ROLL_RELIEF);T.add(_tq.crossVectors(_r2,_f));
+      _f.copy(wf).multiplyScalar(Fx).addScaledVector(ws,Fy);F.add(_f);_r2.copy(r).addScaledVector(up,-r.dot(up)*(this.soc?1:ROLL_RELIEF));T.add(_tq.crossVectors(_r2,_f));
       w.vf=vf;w.cp.copy(C);if(w.flat&&!w.tireGone){w.shred+=Math.abs(vf)*dt;if(w.shred>350)this.tireOff(w);}}
     this.skidAmt=skidSum;
     F.addScaledVector(this.vel,-s.drag*spd*(fx.armor>0||fx.boost>0?0.75:1)); // quadratic aero drag ½ρCdA·v²
     if(fx.boost>0&&up.y>0.5)F.addScaledVector(fw,this.mass*6.5); // nitro
     if(RACE.on&&!RACE.soc&&!(fx.boost>0||fx.armor>0)){const inf=raceInfo(this.pos.x,this.pos.z);if(inf&&Math.abs(inf.lat)>ROADW+CURBW&&this.wheels.some(w=>w.contact))F.addScaledVector(this.vel,-s.drag*spd*4*s.tire.off-this.mass*0.18*s.tire.off);} // run-off: sand / grass / gravel drag
     if(this.soc)socCarCtl(this,F,dt,up,fw,lf);
+    // stability assist: without the handbrake the tyres carve instead of sliding, and the car never spins out by itself
+    if(!inp.handbrake&&spd>2){let nc=0;for(const w of this.wheels)if(w.contact)nc++;
+      if(nc>=3){const tm=s.tire===TIRES.drift?0.35:1;const vl=this.vel.dot(lf),vfw=this.vel.dot(fw);const lim=Math.abs(vfw)*0.045+0.3;
+        if(Math.abs(vl)>lim){const v0=this.vel.length();this.vel.addScaledVector(lf,-(vl-Math.sign(vl)*lim)*Math.min(1,GRIP_ASSIST*tm*dt));const v1=this.vel.length();if(v1>1e-3)this.vel.multiplyScalar((v1+(v0-v1)*0.8)/v1);}
+        const wy=this.ang.dot(up),wm=(tm<1?20:12.5)/Math.max(5,spd)+0.2;if(Math.abs(wy)>wm)this.ang.addScaledVector(up,-(wy-Math.sign(wy)*wm)*Math.min(1,12*tm*dt));}}
     this.vel.addScaledVector(F,dt/this.mass);this.ang.add(this.iinv(T,_tq).multiplyScalar(dt));this.ang.multiplyScalar(Math.exp(-0.08*dt));
     this.pos.addScaledVector(this.vel,dt);integrateQuat(q,this.ang,dt);this.qi.copy(q).invert();
     if(this.slide.lengthSq()>1e-8){const m=_t1.copy(this.slide).multiplyScalar(0.3);this.pos.add(m);this.slide.sub(m);}
@@ -1373,13 +1384,14 @@ function collidePair(A,B){if(A.remote&&B.remote)return;if(A.fx.ghost>0||B.fx.gho
   if(!cts.length)return;if(aL)A.wake();if(bL)B.wake();const iA=aL?A.invMass:0,iB=bL?B.invMass:0;
   const knock=(X,Y)=>{if((X.fx.armor>0||X.fx.rocket>0)&&!(Y.fx.armor>0||Y.fx.rocket>0)&&!Y.remote&&!(Y.knockT>simT)){Y.knockT=simT+0.6;const d=_h1.subVectors(Y.pos,X.pos);d.y=0;d.normalize();Y.applyImpulse(d.multiplyScalar(Y.mass*(9+X.vel.length()*0.25)).add(new V3(0,Y.mass*4,0)),new V3(rr(-0.5,0.5),0.3,rr(-1,1)));if(Y.isPlayer)toast('¡TE EMBISTIERON!');}};knock(A,B);knock(B,A);
   let minVn=0;for(const ct of cts){ct.rA=ct.p.clone().sub(A.pos);ct.rB=ct.p.clone().sub(B.pos);ct.vn=A.velAt(ct.rA,_t1).sub(B.velAt(ct.rB,_t2)).dot(ct.n);if(ct.vn<minVn)minVn=ct.vn;}
-  if(-minVn>CAR_VTHR){const cp=new V3(),cn=new V3();let ws=0;for(const ct of cts){if(ct.vn>=-0.3)continue;const w=-ct.vn;cp.addScaledVector(ct.p,w);cn.addScaledVector(ct.n,w);ws+=w;}
+  const vth=RACE.soc?SOC.CVT:CAR_VTHR; // soccer: only a really fast hit dents a car
+  if(-minVn>vth){const cp=new V3(),cn=new V3();let ws=0;for(const ct of cts){if(ct.vn>=-0.3)continue;const w=-ct.vn;cp.addScaledVector(ct.p,w);cn.addScaledVector(ct.n,w);ws+=w;}
     cp.multiplyScalar(1/ws);cn.normalize();
     {const vr=A.velAt(cp.clone().sub(A.pos),new V3()).sub(B.velAt(cp.clone().sub(B.pos),new V3()));const hz=Math.hypot(vr.x,vr.z); // level impact: crush along the closing direction, not down through a roof
       if(Math.abs(vr.y)<hz*0.6){cn.y*=0.2;if(Math.hypot(cn.x,cn.z)<0.3&&hz>0.1)cn.set(-vr.x/hz,0,-vr.z/hz);cn.normalize();}}
     let spread=0;const tv=new V3();for(const ct of cts){if(ct.vn>=-0.3)continue;tv.subVectors(ct.p,cp);tv.addScaledVector(cn,-tv.dot(cn));spread=Math.max(spread,tv.length());}
     const rad=clamp(spread+0.25,0.3,1.3);const kA=aL?A.effMassInv(cp.clone().sub(A.pos),cn):0,kB=bL?B.effMassInv(cp.clone().sub(B.pos),cn):0;
-    const vex=-minVn-CAR_VTHR;const E=0.5*vex*vex/Math.max(1e-6,kA+kB)*(RACE.soc?0.45:1); // soccer cars are built tougher // energy of the relative approach (reduced mass)
+    const vex=-minVn-vth;const E=0.5*vex*vex/Math.max(1e-6,kA+kB)*(RACE.soc?SOC.CE:1); // soccer cars are built tougher // energy of the relative approach (reduced mass)
     const nA=cn.clone().applyQuaternion(A.qi),nB=cn.clone().negate().applyQuaternion(B.qi);const FA=A.crushF(nA,rad),FB=B.crushF(nB,rad);
     const EA=E*(1/FA)/(1/FA+1/FB),EB=E-EA; // softer structure absorbs more
     let pm=0;for(const ct of cts)pm=Math.max(pm,ct.pen);pm=Math.min(pm,0.3)*0.5;
@@ -1460,7 +1472,7 @@ addEventListener('keydown',e=>{Snd.init();const k=e.code;
   if(k==='BracketLeft'&&slowOk)setSpeed(speedIdx+1);
   if(k==='BracketRight'&&slowOk)setSpeed(speedIdx-1);
   if(k==='KeyE'&&RACE.on)useItem(!!(keys.KeyS||keys.ArrowDown));
-  if(k==='KeyV'&&RACE.soc){SOC.ballCam=!SOC.ballCam;toast('CÁMARA DE BALÓN '+(SOC.ballCam?'ACTIVADA':'DESACTIVADA'));}
+  if((k==='KeyP'||k==='KeyV')&&RACE.soc){SOC.ballCam=!SOC.ballCam;toast(SOC.ballCam?'CÁMARA FIJA EN EL BALÓN':'CÁMARA LIBRE (P para fijar el balón)');}
   if(k==='KeyR'){if(RACE.on)raceRespawnLocal();else{spawnPlayer(here());toastT=0;toast('VEHÍCULO REPARADO');}}
   if(k==='KeyQ')player.shift(1);
   if(k==='KeyZ')player.shift(-1);
@@ -1578,14 +1590,14 @@ function updateCamera(dt,sdt){const c=player;if(!c)return;camera.up.set(0,1,0);
     const f=bc?_cf.subVectors(SOC.ball.pos,c.pos):_cf.set(0,0,1).applyQuaternion(c.quat);if(lookBack)f.negate();f.addScaledVector(U,-f.dot(U));
     if(f.lengthSq()>0.04)socCamF.copy(f.normalize());else socCamF.addScaledVector(U,-socCamF.dot(U)).normalize();
     const F=socCamF.clone().applyAxisAngle(U,camYaw);const pitch=Math.max(0.12,camPitch);
-    const want=target.clone().addScaledVector(F,-Math.cos(pitch)*camDist).addScaledVector(U,Math.sin(pitch)*camDist+0.4);camPos.lerp(want,1-Math.exp(-dt*7));
+    const cd=camDist+Math.min(4,c.vel.length()*0.1);const want=target.clone().addScaledVector(F,-Math.cos(pitch)*cd).addScaledVector(U,Math.sin(pitch)*cd+0.4);camPos.lerp(want,1-Math.exp(-dt*7));
     const dir=_cv.subVectors(camPos,target);const len=dir.length();dir.multiplyScalar(1/len);let free=len;const steps=Math.ceil(len/0.35);
     for(let s=1;s<=steps;s++){const d=len*s/steps;_pp.copy(target).addScaledVector(dir,d);if(socSD(_pp.x,_pp.y,_pp.z)<0.5){free=Math.max(0.6,d-0.45);break;}}
     const P=camera.position.copy(target).addScaledVector(dir,free).addScaledVector(shk,0.035);const sd=socSD(P.x,P.y,P.z);if(sd<0.4)P.addScaledVector(socN(P.x,P.y,P.z,_cv),0.4-sd);
     camera.up.copy(U);if(bc)camera.lookAt(target.clone().lerp(SOC.ball.pos,0.3));else camera.lookAt(target);
     camera.fov=lerp(camera.fov,58+Math.min(14,c.vel.length()*0.25),0.05);camera.updateProjectionMatrix();return;}
   const yaw=bc?Math.atan2(SOC.ball.pos.x-c.pos.x,SOC.ball.pos.z-c.pos.z)+camYaw:camHead+camYaw+(lookBack?Math.PI:0);
-  const dist=camMode===2?camDist*1.2:camDist;const pitch=camMode===2?camPitch:Math.max(0.12,camPitch);
+  const dist=camMode===2?camDist*1.2:camDist+Math.min(4,c.vel.length()*0.1);const pitch=camMode===2?camPitch:Math.max(0.12,camPitch); // the faster you go, the further back the camera sits
   const target=new V3(c.pos.x,c.pos.y+0.9,c.pos.z);
   const want=new V3(-Math.sin(yaw)*Math.cos(pitch)*dist,Math.sin(pitch)*dist+0.4,-Math.cos(yaw)*Math.cos(pitch)*dist).add(target);
   if(camMode===2)camPos.copy(want);else camPos.lerp(want,1-Math.exp(-dt*7));
@@ -1909,7 +1921,7 @@ function raceRespawn(r,si,lat,why){const T=RACE.T;r.pkT=0;r.rsp=(r.rsp||0)+1;r.w
   const c=spawnRacerCar(r,si,lat);const p=trackPose(T,si,lat);c.vel.set(Math.sin(p.yaw),0,Math.cos(p.yaw)).multiplyScalar(RACE.phase==='count'?0:6);
   if(r===RACE.me){toastT=0;toast('REAPARECES EN EL ÚLTIMO CHECKPOINT');if(r.finished)c.ai=new RaceAI(c,r);}
   if(RACE.online&&r.local)netEvent({k:'rsp',id:r.id,si:q3(si),lat});}
-function raceRespawnLocal(){if(RACE.on&&RACE.me&&RACE.phase!=='count'){if(RACE.soc){if(!RACE.ended)socRespawn(RACE.me);}else raceRespawn(RACE.me);}}
+function raceRespawnLocal(){if(RACE.on&&RACE.me&&RACE.phase!=='count'){if(RACE.soc){toast('EN FÚTBOL NO HAY REAPARICIÓN MANUAL');}else raceRespawn(RACE.me);}}
 function finishRacer(r){if(r.finished)return;r.finished=true;r.time=RACE.clock;if(!RACE.firstFin)RACE.firstFin=RACE.clock;
   if(r===RACE.me){bigMsg('¡META! '+r.place+'º',3);r.car.ai=new RaceAI(r.car,r);}
   if(RACE.online&&r.local)netEvent({k:'fin',id:r.id,tm:r.time});}
@@ -1931,9 +1943,9 @@ function raceTrack(r,dt){const c=r.car,T=RACE.T;const inf=raceInfo(c.pos.x,c.pos
   if(r===RACE.me){const v=c.vel.x*T.TX[r.sIdx]+c.vel.z*T.TZ[r.sIdx];if(v<-4)r.wrongT+=dt;else r.wrongT=Math.max(0,r.wrongT-dt*2);}}
 function standings(){const a=RACE.racers.slice().sort((x,y)=>x.finished&&y.finished?x.time-y.time:x.finished?-1:y.finished?1:y.prog-x.prog);a.forEach((r,i)=>r.place=i+1);return a;}
 function updateRace(sdt,dt){if(RACE.soc)return socUpdate(sdt,dt);const T=RACE.T;RACE.t+=sdt;
-  if(RACE.phase==='count'){const n=Math.min(5,Math.floor(RACE.t/0.6));RW.lights.forEach((m,i)=>m.emissiveIntensity=i<n?8:0);
-    const left=3.6-RACE.t;$('rcount').textContent=left>2.4?'3':left>1.2?'2':left>0?'1':'';
-    if(RACE.t>=3.6){RACE.phase='race';RW.lights.forEach(m=>m.emissiveIntensity=0);bigMsg('¡YA!',1);for(const r of RACE.racers)r.lapStart=0;}}
+  if(RACE.phase==='count'){const n=Math.min(5,Math.floor(RACE.t/0.7));RW.lights.forEach((m,i)=>m.emissiveIntensity=i<n?8:0);startLights(n,false);
+    if(RACE.t>=START_T){RACE.phase='race';RW.lights.forEach(m=>{m.emissive.setHex(0x18ff40);m.emissiveIntensity=8;});startLights(5,true);for(const r of RACE.racers)r.lapStart=0;}}
+  else if(slState==='5g'&&RACE.t>START_T+1.5){startLights(0,false);RW.lights.forEach(m=>{m.emissive.setHex(0xff1a0a);m.emissiveIntensity=0;});}
   else if(RACE.phase==='race')RACE.clock+=sdt;
   if(sdt>0)for(const r of RACE.racers){if(!r.car)continue;if(r.local)raceTrack(r,sdt);else{const inf=raceInfo(r.car.pos.x,r.car.pos.z);if(inf){r.sIdx=inf.i;r.lat=inf.lat;}}
     if(r.roul>0){r.roul-=sdt;if(r.roul<=0)giveItem(r);}}
@@ -2114,12 +2126,23 @@ const _qa=new THREE.Quaternion();
 #rlist div{display:flex;gap:8px;padding:1px 0}#rlist div.me{color:#ff8a66;font-weight:700}#rlist i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-top:3px}
 #rmini{position:absolute;right:16px;bottom:14px;width:230px;height:230px}
 #rmsg{position:absolute;left:0;right:0;top:26%;text-align:center;font-size:clamp(30px,5vw,58px);font-weight:900;letter-spacing:6px;text-shadow:0 4px 24px rgba(0,0,0,.8);opacity:0;transition:opacity .2s}
+#rlights{position:absolute;left:50%;top:13%;transform:translateX(-50%);display:none;gap:clamp(8px,1.4vw,18px);padding:clamp(8px,1vw,14px) clamp(10px,1.4vw,20px);background:linear-gradient(#15171b,#0b0c0e);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.6),inset 0 0 0 2px #24272d}
+#rlights.on{display:flex}
+#rlights .pod{display:flex;flex-direction:column;gap:clamp(5px,.7vw,9px);padding:clamp(5px,.6vw,8px);background:#050506;border-radius:clamp(14px,2vw,26px)}
+#rlights .lamp{width:clamp(26px,3.6vw,48px);height:clamp(26px,3.6vw,48px);border-radius:50%;background:radial-gradient(circle at 40% 35%,#2a2224,#120d0e 70%);box-shadow:inset 0 -3px 6px rgba(0,0,0,.6);transition:background .06s,box-shadow .06s}
+#rlights .pod.red .lamp{background:radial-gradient(circle at 40% 35%,#ffb3a6,#ff2412 45%,#a00800 80%);box-shadow:0 0 18px 4px rgba(255,30,10,.75),0 0 46px 8px rgba(255,20,0,.35)}
+#rlights .pod.green .lamp{background:radial-gradient(circle at 40% 35%,#d8ffd8,#22ff4a 45%,#008a1c 80%);box-shadow:0 0 18px 4px rgba(40,255,80,.75),0 0 46px 8px rgba(20,255,60,.35)}
 #rcount{position:absolute;left:0;right:0;top:34%;text-align:center;font-size:clamp(60px,11vw,140px);font-weight:900;color:#ff5a36;text-shadow:0 4px 30px rgba(0,0,0,.8)}
 #rwrong{position:absolute;left:0;right:0;top:18%;text-align:center;font-size:30px;font-weight:900;letter-spacing:4px;color:#ff3b30;text-shadow:0 2px 14px #000;display:none}
 body.racing #hud{bottom:252px}`;document.head.appendChild(st);
- const d=document.createElement('div');d.id='rhud';d.innerHTML='<div id="ritem"><div class="ic"></div><div class="nm"></div></div><div id="rinfo"><div id="rpos"></div><div id="rlap"></div><div id="rtime"></div></div><div id="rlist"></div><canvas id="rmini" width="460" height="460"></canvas><div id="rmsg"></div><div id="rcount"></div><div id="rwrong">⟲ SENTIDO CONTRARIO</div>';document.body.appendChild(d);}
+ const d=document.createElement('div');d.id='rhud';d.innerHTML='<div id="rlights">'+'<div class="pod"><div class="lamp"></div><div class="lamp"></div></div>'.repeat(5)+'</div><div id="ritem"><div class="ic"></div><div class="nm"></div></div><div id="rinfo"><div id="rpos"></div><div id="rlap"></div><div id="rtime"></div></div><div id="rlist"></div><canvas id="rmini" width="460" height="460"></canvas><div id="rmsg"></div><div id="rcount"></div><div id="rwrong">⟲ SENTIDO CONTRARIO</div>';document.body.appendChild(d);}
 let msgT=0;function bigMsg(t,d=1.6){const e=$('rmsg');e.textContent=t;e.style.opacity=1;msgT=d;}
-function raceHUD(on){$('rhud').style.display=on?'block':'none';document.body.classList.toggle('racing',on);document.body.classList.toggle('soccer',on&&RACE.soc);$('rcount').textContent='';$('rmsg').style.opacity=0;}
+// F1-style start lights on screen: n pods red (one more every 0.7 s), then all green
+const START_T=4.2;let slState='';
+function startLights(n,green){const key=n+(green?'g':'');if(key===slState)return;slState=key;const el=$('rlights');if(!el)return;el.classList.toggle('on',n>0);
+  el.querySelectorAll('.pod').forEach((p,i)=>{p.classList.toggle('red',!green&&i<n);p.classList.toggle('green',green);});
+  if(n>0)Snd.beep(green?1180:590,green?0.45:0.16);}
+function raceHUD(on){startLights(0,false);$('rhud').style.display=on?'block':'none';document.body.classList.toggle('racing',on);document.body.classList.toggle('soccer',on&&RACE.soc);$('rcount').textContent='';$('rmsg').style.opacity=0;}
 const MM={};function buildMinimap(){const T=RACE.T,[x0,x1,z0,z1]=T.bb;const S=460,pad=34;const sc=Math.min((S-2*pad)/(x1-x0),(S-2*pad)/(z1-z0));MM.f=(x,z)=>[S/2+(x-(x0+x1)/2)*sc,S/2+(z-(z0+z1)/2)*sc];
   MM.bg=makeCanvas(S,S,(g)=>{g.fillStyle='rgba(8,10,14,0.55)';g.beginPath();g.roundRect(0,0,S,S,30);g.fill();g.lineJoin='round';
     for(const [w,c] of [[22,'rgba(0,0,0,0.6)'],[14,'#d8d8d8']]){g.strokeStyle=c;g.lineWidth=w;g.beginPath();for(let i=0;i<=T.N;i+=2){const [x,y]=MM.f(T.X[i%T.N],T.Z[i%T.N]);i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();}
@@ -2140,7 +2163,7 @@ function updateRaceHUD(dt){const me=RACE.me;if(!me)return;const T=RACE.T;
   for(const r of RACE.racers.slice().sort((a,b)=>(a===me)-(b===me))){if(!r.car)continue;if(r.car.fx.cloak>0&&r!==me)continue;const [x,y]=MM.f(r.car.pos.x,r.car.pos.z);g.beginPath();g.arc(x,y,r===me?13:9,0,7);g.fillStyle='#'+r.color.toString(16).padStart(6,'0');g.fill();g.lineWidth=r===me?5:3;g.strokeStyle=r===me?'#fff':'#111';g.stroke();}}
 // ======================= PRACTICE / LOBBY SCREENS =======================
 const PRAC=Object.assign({track:0,powers:true,laps:null,bots:7,trans:'any',mode:'race',teams:2,mins:5},LS('practice',{}));
-const ARENA_DESC='<div class="n">ESTADIO CHATARRA</div><div class="d">Campo cerrado de 84 × 120 m con porterías, techo y pods de nitro. Rampas curvas: puedes conducir por las paredes y el techo. Chocar el balón, las paredes o el suelo no daña: solo los choques entre coches. Gana el equipo con más goles; si hay empate, gol de oro.</div>';
+const ARENA_DESC='<div class="n">ESTADIO CHATARRA</div><div class="d">Campo cerrado de 108 × 156 m con porterías, techo y pods de nitro. Rampas curvas: puedes conducir por las paredes y el techo. Chocar el balón, las paredes o el suelo no daña: solo los choques entre coches. Gana el equipo con más goles; si hay empate, gol de oro.</div>';
 const TEAM_OPTS=[[1,'1 vs 1'],[2,'2 vs 2'],[3,'3 vs 3'],[4,'4 vs 4']],MIN_OPTS=[[3,'3 min'],[5,'5 min'],[7,'7 min'],[10,'10 min']];
 function trackCards(el,sel,onPick,small){el.innerHTML='';TRACKS.forEach((t,i)=>{const d=document.createElement('div');d.className='trk'+(i===sel?' sel':'');
   d.innerHTML=`<div class="bar2" style="background:${t.col}"></div><div class="n">${t.name}</div><div class="d">${t.desc}<br>${(t.len/1000).toFixed(1)} km · ${t.laps} vueltas${t.dirt?' · tierra':''}</div>`;
@@ -2263,7 +2286,7 @@ function netLeft(id){if(!RACE.on)return;const r=RACE.racers.find(x=>x.id===id);i
 // Hitting the ball, the walls or the floor never damages a car; only car-to-car hits (and items) do.
 const ARENA_TH={sunEl:58,sunAz:140,sunCol:0xfff4e4,sunI:4.4,fog:0xc6d0da,fogD:0.0009,exp:0.9,env:0.9,tur:4,ray:1.1};
 const T_COL=[0x1f6fe0,0xff7a1a],T_CSS=['#3d8bff','#ff8a2a'],T_NAME=['AZUL','NARANJA'];
-Object.assign(SOC,{R:2.3,MB:160,HX:42,HZ:60,GW:20,GH:8,GD:9,HT:26,C:11,RC:16,RF:8,RFG:2,VB:44,BURN:34,score:[0,0],clock:300,ot:false,phase:'',kt:0,gt:0,zeroT:0,last:null,ball:null,pads:[],ballCam:true,ownT:-9,endPending:false});
+Object.assign(SOC,{R:2.3,MB:160,HX:54,HZ:78,GW:22,GH:9,GD:10,HT:30,C:13,RC:18,RF:8,RFG:2,CVT:9,CE:0.5,VB:44,BURN:34,score:[0,0],clock:300,ot:false,phase:'',kt:0,gt:0,zeroT:0,last:null,ball:null,pads:[],ballCam:true,ownT:-9,endPending:false});
 const socAuth=()=>!RACE.online||NET.isHost;
 // The arena is one smooth shell: a rounded box (corner radius RC seen from above, curved ramps of radius RF
 // between the floor, the walls and the roof) plus the two goal boxes. socSD is the distance to that shell,
@@ -2281,7 +2304,7 @@ function socRay(A,d,maxT){let s=socSD(A.x,A.y,A.z);if(s<0)return s;let t=0;
   for(let i=0;i<16;i++){t+=s;if(t>maxT)return 1e9;s=socSD(A.x-d.x*t,A.y-d.y*t,A.z-d.z*t);if(s<0.004)return t+s;}return 1e9;}
 function socClampField(v,m){const {HX,HZ,C}=SOC;v.x=clamp(v.x,-HX+m,HX-m);v.z=clamp(v.z,-HZ+m,HZ-m);const k=Math.abs(v.x)+Math.abs(v.z)-(HX+HZ-C)+m*1.5;if(k>0){v.x-=Math.sign(v.x)*k/2;v.z-=Math.sign(v.z)*k/2;}return v;}
 const foe=(r,o)=>o!==r&&(!RACE.soc||o.team!==r.team);
-function socSpot(team,slot){const S=[[-18,-28],[18,-28],[0,-44],[-7,-50],[7,-50],[-26,-46]];const s=S[slot%S.length];const x=team?-s[0]:s[0],z=team?-s[1]:s[1];return {x,z,yaw:Math.atan2(-x,-z)};}
+function socSpot(team,slot){const S=[[-18,-28],[18,-28],[0,-44],[-7,-50],[7,-50],[-26,-46]];const s=S[slot%S.length];const kx=SOC.HX/42,kz=SOC.HZ/60;const x=(team?-s[0]:s[0])*kx,z=(team?-s[1]:s[1])*kz;return {x,z,yaw:Math.atan2(-x,-z)};}
 function socRespawnSpot(team){const S=[[-10,-SOC.HZ+11],[10,-SOC.HZ+11],[-22,-SOC.HZ+13],[22,-SOC.HZ+13]];
   for(let k=0;k<12;k++){const s=S[Math.floor(Math.random()*S.length)];const x=team?-s[0]:s[0],z=team?-s[1]:s[1];if(!cars.some(c=>Math.hypot(c.pos.x-x,c.pos.z-z)<6))return {x,z,yaw:team?Math.PI:0};}
   const s=S[0];return {x:team?-s[0]:s[0],z:team?-s[1]:s[1],yaw:team?Math.PI:0};}
@@ -2362,8 +2385,9 @@ function buildArena(){const objs=RW.objs;const add=o=>{scene.add(o);objs.push(o)
   for(const [x,z] of [[-HX-12,-HZ-12],[HX+12,-HZ-12],[-HX-12,HZ+12],[HX+12,HZ+12]]){const t=new THREE.Mesh(new THREE.CylinderGeometry(0.6,0.9,40,8),frame);t.position.set(x,20,z);add(t);
     const l=new THREE.Mesh(new THREE.BoxGeometry(7,3,0.8),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff6e0,emissiveIntensity:3}));l.position.set(x,40,z);l.lookAt(0,0,0);add(l);}
   // nitro pads: 6 big (100 %) and small ones (+12 %)
-  SOC.pads=[];const big=[[-29,-46],[29,-46],[-31,0],[31,0],[-29,46],[29,46]];
-  const small=[[0,-HZ+14],[0,HZ-14],[-14,-40],[14,-40],[-14,40],[14,40],[-30,-24],[30,-24],[-30,24],[30,24],[-10,-14],[10,-14],[-10,14],[10,14],[-22,0],[22,0],[0,-30],[0,30]];
+  SOC.pads=[];const kx=HX/42,kz=HZ/60,K=a=>a.map(([x,z])=>[x*kx,z*kz]); // layout drawn for the 84 × 120 m field, scaled to the real one
+  const big=K([[-29,-46],[29,-46],[-31,0],[31,0],[-29,46],[29,46]]);
+  const small=K([[0,-46],[0,46],[-14,-40],[14,-40],[-14,40],[14,40],[-30,-24],[30,-24],[-30,24],[30,24],[-10,-14],[10,-14],[-10,14],[10,14],[-22,0],[22,0],[0,-30],[0,30]]);
   const bOrb=new THREE.MeshStandardMaterial({color:0xffb030,emissive:0xff8a10,emissiveIntensity:2.2,roughness:0.3});const sDisk=new THREE.MeshStandardMaterial({color:0xffc040,emissive:0xff9a20,emissiveIntensity:1.6,roughness:0.4});
   const baseM=new THREE.MeshStandardMaterial({color:0x30333a,roughness:0.5,metalness:0.6});
   for(const [x,z] of big){const b=new THREE.Mesh(new THREE.CylinderGeometry(1.4,1.6,0.22,20),baseM);b.position.set(x,0.11,z);add(b);const o=new THREE.Mesh(new THREE.SphereGeometry(0.75,18,12),bOrb);o.position.set(x,1.3,z);add(o);SOC.pads.push({x,z,big:true,m:o,t:0,i:SOC.pads.length});}
@@ -2371,7 +2395,7 @@ function buildArena(){const objs=RW.objs;const add=o=>{scene.add(o);objs.push(o)
   // item boxes (with powers)
   if(RACE.powers){const bt=tex(makeCanvas(128,128,(g)=>{g.fillStyle='rgba(255,140,30,0.55)';g.fillRect(0,0,128,128);g.strokeStyle='#fff';g.lineWidth=8;g.strokeRect(4,4,120,120);g.fillStyle='#fff';g.font='bold 92px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText('?',64,70);}),true,[1,1]);
     const bmat=new THREE.MeshStandardMaterial({map:bt,transparent:true,emissive:0xff8a20,emissiveMap:bt,emissiveIntensity:0.9,depthWrite:false,side:THREE.DoubleSide});const bgeo=new THREE.BoxGeometry(1.3,1.3,1.3);
-    for(const [x,z] of [[-20,-32],[20,-32],[-20,32],[20,32],[-30,-8],[30,-8],[-30,8],[30,8]]){const m=new THREE.Mesh(bgeo,bmat);m.position.set(x,1,z);add(m);RW.boxes.push({m,x,y:1,z,t:0,i:RW.boxes.length});}}
+    for(const [x,z] of K([[-20,-32],[20,-32],[-20,32],[20,32],[-30,-8],[30,-8],[-30,8],[30,8]])){const m=new THREE.Mesh(bgeo,bmat);m.position.set(x,1,z);add(m);RW.boxes.push({m,x,y:1,z,t:0,i:RW.boxes.length});}}
   // the ball
   const bc=makeCanvas(1024,512,(g,w,h)=>{const P=(1+Math.sqrt(5))/2;const pent=[];for(const [a,b] of [[1,P],[-1,P],[1,-P],[-1,-P]])pent.push([0,a,b],[a,b,0],[b,0,a]);
     const hex=[];for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1])hex.push([x,y,z]);for(const [a,b] of [[1/P,P],[-1/P,P],[1/P,-P],[-1/P,-P]])hex.push([0,a,b],[a,b,0],[b,0,a]);
@@ -2393,7 +2417,11 @@ function socCarCtl(c,F,dt,up,fw,lf){const inp=c.input;let nW=0;for(const w of c.
   c.socB=false;if(inp.boost&&c.nitro>0&&!(c.fx.emp>0)&&!(c.fx.rocket>0)){const vf=c.vel.dot(fw);const k=clamp(1-(vf-SOC.VB)/6,0,1);F.addScaledVector(fw,c.mass*15*k);c.nitro=Math.max(0,c.nitro-SOC.BURN*dt);c.socB=true;}
   const jp=!!inp.jump&&!c.jPrev;c.jPrev=!!inp.jump;
   if(nW>=3&&c.jT>0.25){c.canD=false;c.jumped=false;}
-  if(nW>=2&&c.jT>0.2){const n=_sn.set(0,0,0);for(const w of c.wheels)if(w.contact&&w.cn)n.add(w.cn);n.normalize();if(n.y<0.97){const sp=n.y<0.3?clamp(0.2+c.vel.length()/7,0,1):1; // too slow on a wall or the roof: it peels off
+  if(nW>=2){const n=_sn.set(0,0,0);for(const w of c.wheels)if(w.contact&&w.cn)n.add(w.cn);n.normalize(); // wheels down: the chassis stays flat on the surface, no tripping over
+    const ax=_h3.crossVectors(up,n),wn=c.ang.dot(n);const er=ax.dot(fw),ep=ax.dot(lf),wr=c.ang.dot(fw),wpi=c.ang.dot(lf); // strong on roll (that is what flips a car), gentle on pitch (ramps need it free)
+    c.ang.addScaledVector(fw,(60*er-12*wr)*dt).addScaledVector(lf,(15*ep-1.5*wpi)*dt);
+    if(nW>=3&&!inp.handbrake){const wm=15/Math.max(4,c.vel.length())+0.4;if(Math.abs(wn)>wm)c.ang.addScaledVector(n,-(wn-Math.sign(wn)*wm)*Math.min(1,10*dt));}} // no spin-outs from full lock (X still slides)
+  if(nW>=2&&c.jT>0.2){const n=_sn;if(n.y<0.97){const sp=n.y<0.3?clamp(0.2+c.vel.length()/7,0,1):1; // too slow on a wall or the roof: it peels off
     F.addScaledVector(n,-c.mass*(G*(1-n.y)+2.5)*sp);const k=0.8*clamp((0.97-n.y)/0.4,0,1)*Math.min(1,nW/3)*sp;F.y+=c.mass*G*k;F.addScaledVector(n,-c.mass*G*k*n.y);}} // tyres stick to ramps, walls and the roof, and the engine is not fighting all of gravity
   if(jp){
     if(nW>=2){c.wake();c.vel.addScaledVector(up,5.4);c.jT=0;c.jumped=true;c.canD=true;c.holdJ=true;Snd.ctx&&c===player&&Snd.burst(0.12,500,0.08,'lowpass',1);}
@@ -2403,7 +2431,7 @@ function socCarCtl(c,F,dt,up,fw,lf){const inp=c.input;let nW=0;for(const w of c.
       else c.vel.addScaledVector(up,5);}
     else if(c._up.y<0.55&&c.pos.y<4){c.wake();c.vel.y+=4.5;const ax=new V3().crossVectors(c._up,UP);if(ax.lengthSq()<0.01)ax.copy(fw);ax.normalize();c.ang.copy(ax).multiplyScalar(7);}} // self-right off the roof or a side
   if(!inp.jump)c.holdJ=false;if(c.holdJ&&c.jT<0.2)F.addScaledVector(up,c.mass*12);
-  if(air&&!(c.dodgeT>0)){const p=inp.throttle-inp.brake,s=inp.steer,roll=inp.roll?-s:0,yaw=inp.roll?0:s,W=5.5;const k=Math.min(1,dt*7),kd=Math.min(1,dt*2.2);
+  if(air&&!(c.dodgeT>0)){const p=inp.throttle-inp.brake,s=inp.steer,roll=inp.roll?-s:0,yaw=inp.roll?0:s,W=3.3;const k=Math.min(1,dt*3.5),kd=Math.min(1,dt*4.5);
     const wp=c.ang.dot(lf),wy=c.ang.dot(up),wr=c.ang.dot(fw);
     const np=p?wp+(p*W-wp)*k:wp*(1-kd),ny=yaw?wy+(yaw*W-wy)*k:wy*(1-kd),nr=roll?wr+(roll*W-wr)*k:wr*(1-kd);
     c.ang.copy(lf).multiplyScalar(np).addScaledVector(up,ny).addScaledVector(fw,nr);}}
@@ -2462,7 +2490,7 @@ function socRespawn(r,spot){const p=spot||socRespawnSpot(r.team);const c=spawnRa
 function socTrack(r,dt){const c=r.car;if(!c)return;
   if(!c.engineOn&&c.canStart())c.engineOn=true;
   const dead=!c.canStart()||c.cm.eng<0.1||c.exploded;
-  if(dead){if(r.disT===0){r.demos=(r.demos||0)+1;if(r===RACE.me)bigMsg('¡DEMOLIDO!',2);}r.disT+=dt;if(r.disT>2.2){r.disT=0;socRespawn(r);return;}}else r.disT=0;
+  if(dead){if(r.disT===0){r.demos=(r.demos||0)+1;if(!c.exploded)c.explode();if(r===RACE.me)bigMsg('¡DESTRUIDO!',2);}r.disT+=dt;if(r.disT>3){r.disT=0;socRespawn(r).nitro=0;return;}}else r.disT=0; // wrecked: it blows up, back in 3 s with an empty tank of nitro
   const {HX,HZ,GD,HT}=SOC;if(Math.abs(c.pos.x)>HX+4||Math.abs(c.pos.z)>HZ+GD+4||c.pos.y<-6||c.pos.y>HT+8||socSD(c.pos.x,c.pos.y,c.pos.z)<-2){socRespawn(r);return;}
   if(c._up.y<0.3&&c.vel.length()<3&&!c.wheels.some(w=>w.contact)){r.flipT+=dt;if(r.flipT>(r===RACE.me&&!c.ai?7:3.5)){r.flipT=0;socRespawn(r);return;}}else r.flipT=0;}
 function updatePads(dt){for(const p of SOC.pads){if(p.t>0){p.t-=dt;if(p.t<=0){p.m.visible=true;if(!p.big)p.m.material.emissiveIntensity=1.6;}continue;}
