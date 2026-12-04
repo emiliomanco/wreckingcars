@@ -2,4 +2,8 @@
 
 Juego de conducción y destrucción en un solo archivo HTML (Three.js). Abre `index.html` en el navegador.
 
-Pendientes y diseño del modo carrera: ver [TODO.md](TODO.md).
+- Mundo libre con daños realistas (deformación, piezas sueltas, fuego, averías mecánicas).
+- Modo carrera: práctica contra bots o carrera online con código de sala (P2P, sin servidor propio).
+- 20 coches y garaje para preparar llantas, motor, suspensión y tracción.
+
+Estado y pendientes: ver [TODO.md](TODO.md).
